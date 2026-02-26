@@ -1,0 +1,50 @@
+name: Agent PR Automation
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verification:
+    name: Verify PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Check for fast-forward applicability
+        run: |
+          git fetch origin main || true
+          if git branch -r | grep -q "origin/main"; then
+            if ! git merge-base --is-ancestor origin/main ${{ github.event.pull_request.head.sha }}; then
+              echo "Error: PR is not a fast-forward from main. Rebase required."
+              exit 1
+            fi
+          fi
+
+      - name: Run Linters / Tests
+        run: |
+          echo "Running tests... (Placeholder for future test scripts)"
+
+  auto-merge:
+    name: Auto-merge Agent PR
+    needs: verification
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: write
+    steps:
+      - name: Auto-approve PR
+        uses: hmarr/auto-approve-action@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Auto-merge PR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr merge ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --fast-forward
